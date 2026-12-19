@@ -12,14 +12,19 @@ function TaskRow({
   onEditTask,
   onSelectTask,
   onToggleTask,
+  statusPendingTaskId,
   task,
   todayKey,
 }) {
   const overdue = isTaskOverdue(task, todayKey);
   const dueDateText = formatDueDate(task.dueDate);
+  const statusPending = statusPendingTaskId === task.id;
   const completionLabel = task.status === 'Completed'
-    ? `Mark ${task.title} pending`
-    : `Mark ${task.title} complete`;
+    ? `Move ${task.title} to Pending`
+    : `Mark ${task.title} as Completed`;
+  const completionText = task.status === 'Completed'
+    ? 'Move to Pending'
+    : 'Mark as Completed';
 
   return (
     <tr>
@@ -30,13 +35,15 @@ function TaskRow({
             className="completion-toggle"
             aria-label={completionLabel}
             aria-pressed={task.status === 'Completed'}
+            disabled={statusPending}
             onClick={() => onToggleTask(task)}
           >
-            {task.status === 'Completed' ? '✓' : ''}
+            {statusPending ? 'Saving' : completionText}
           </button>
           <button
             type="button"
             className="task-title-button"
+            data-task-id={task.id}
             onClick={() => onSelectTask(task)}
           >
             {task.title}
@@ -68,6 +75,7 @@ function TaskRow({
             className="icon-action"
             aria-label={`Edit ${task.title}`}
             title={`Edit ${task.title}`}
+            data-edit-task-id={task.id}
             onClick={() => onEditTask(task)}
           >
             ✎
@@ -92,6 +100,7 @@ export default function TaskRows({
   onEditTask,
   onSelectTask,
   onToggleTask,
+  statusPendingTaskId = null,
   tasks,
   todayKey,
 }) {
@@ -102,6 +111,7 @@ export default function TaskRows({
       onEditTask={onEditTask}
       onSelectTask={onSelectTask}
       onToggleTask={onToggleTask}
+      statusPendingTaskId={statusPendingTaskId}
       task={task}
       todayKey={todayKey}
     />

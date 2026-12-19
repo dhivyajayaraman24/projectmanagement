@@ -32,6 +32,8 @@ a {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
 h1:focus-visible,
 h2:focus-visible {
   outline: 3px solid rgba(106, 60, 180, 0.38);
@@ -273,6 +275,15 @@ h2 {
   color: #8f2525;
   line-height: 1.45;
   padding: 10px 12px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .preview-login {
@@ -574,7 +585,6 @@ h2 {
 .completion-toggle,
 .icon-action {
   display: inline-grid;
-  width: 36px;
   height: 36px;
   flex: 0 0 auto;
   place-items: center;
@@ -584,6 +594,16 @@ h2 {
   color: #4d2e86;
   cursor: pointer;
   font-weight: 900;
+}
+
+.completion-toggle {
+  width: auto;
+  min-width: 132px;
+  padding: 0 10px;
+}
+
+.icon-action {
+  width: 36px;
 }
 
 .completion-toggle[aria-pressed="true"] {
@@ -648,6 +668,25 @@ h2 {
   color: #922a20;
 }
 
+.danger-button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(146, 42, 32, 0.42);
+  border-radius: 7px;
+  background: #fff4f4;
+  color: #922a20;
+  cursor: pointer;
+  font-weight: 800;
+  padding: 0 14px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
 .empty-state,
 .state-message {
   display: grid;
@@ -680,6 +719,125 @@ h2 {
   text-align: center;
 }
 
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  align-items: start;
+  justify-items: center;
+  overflow-y: auto;
+  background: rgba(31, 23, 41, 0.56);
+  padding: clamp(18px, 6vw, 52px);
+}
+
+.task-dialog {
+  display: grid;
+  width: min(560px, 100%);
+  gap: 18px;
+  border: 1px solid rgba(106, 60, 180, 0.22);
+  border-radius: 8px;
+  background: #ffffff;
+  color: #241f2d;
+  padding: clamp(18px, 5vw, 28px);
+  box-shadow: 0 22px 68px rgba(28, 19, 42, 0.28);
+}
+
+.theme-dark .task-dialog {
+  border-color: rgba(217, 199, 246, 0.24);
+  background: #2c2038;
+  color: #fffaff;
+}
+
+.dialog-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.dialog-heading h2 {
+  margin-bottom: 0;
+}
+
+.dialog-status-text {
+  margin-bottom: 0;
+  color: #5a5068;
+  line-height: 1.55;
+}
+
+.theme-dark .dialog-status-text {
+  color: #efe8f8;
+}
+
+.task-form,
+.field-group {
+  display: grid;
+  gap: 8px;
+}
+
+.task-form {
+  gap: 16px;
+}
+
+.field-group label {
+  color: #51445f;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.theme-dark .field-group label {
+  color: #efe8f8;
+}
+
+.field-group input,
+.field-group select,
+.field-group textarea {
+  width: 100%;
+  border: 1px solid rgba(106, 60, 180, 0.34);
+  border-radius: 7px;
+  background: #ffffff;
+  color: #241f2d;
+  padding: 9px 11px;
+}
+
+.field-group input,
+.field-group select {
+  min-height: 44px;
+}
+
+.field-group textarea {
+  resize: vertical;
+}
+
+.field-error {
+  color: #8f2525;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.form-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.dialog-actions .primary-action,
+.dialog-actions .secondary-button,
+.dialog-actions .danger-button {
+  width: auto;
+}
+
+.dialog-action-spacer {
+  flex: 1 1 auto;
+}
+
 @media (min-width: 640px) {
   .count-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -694,6 +852,10 @@ h2 {
   .search-wrap {
     justify-self: end;
     width: min(420px, 100%);
+  }
+
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(150px, 0.72fr);
   }
 }
 
@@ -759,6 +921,21 @@ h2 {
   .secondary-button {
     width: 100%;
   }
+
+  .dialog-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .dialog-action-spacer {
+    display: none;
+  }
+
+  .dialog-actions .primary-action,
+  .dialog-actions .secondary-button,
+  .dialog-actions .danger-button {
+    width: 100%;
+  }
 }
 
 @media (max-width: 639px) {
@@ -813,5 +990,15 @@ h2 {
   .task-title-cell,
   .row-actions {
     align-items: flex-start;
+  }
+
+  .task-title-cell {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .completion-toggle {
+    min-width: 0;
+    width: 100%;
   }
 }
