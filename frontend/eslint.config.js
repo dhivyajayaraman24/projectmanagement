@@ -15,9 +15,17 @@ export default [
         },
       },
       globals: {
+        AbortController: 'readonly',
+        URLSearchParams: 'readonly',
+        afterEach: 'readonly',
+        beforeEach: 'readonly',
         document: 'readonly',
         expect: 'readonly',
+        fetch: 'readonly',
+        globalThis: 'readonly',
+        jest: 'readonly',
         test: 'readonly',
+        window: 'readonly',
       },
     },
     plugins: {
