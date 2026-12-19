@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import Welcome from './auth/Welcome.jsx';
 import { getSession } from './auth/sessionApi.js';
+import Dashboard from './tasks/Dashboard.jsx';
 
 const PREVIEW_VALUES = new Set(['1', 'true', 'yes', 'on', 'local', 'preview']);
 
@@ -72,21 +73,6 @@ function Masthead({
         ) : null}
       </div>
     </header>
-  );
-}
-
-function Dashboard({ displayName, headingRef }) {
-  return (
-    <section className="dashboard-panel" aria-labelledby="dashboard-title">
-      <p className="eyebrow">Private workspace</p>
-      <h1 id="dashboard-title" ref={headingRef} tabIndex="-1">
-        Today&apos;s list
-      </h1>
-      <p>
-        Welcome back{displayName ? `, ${displayName}` : ''}. Your task
-        workspace is ready for the active session.
-      </p>
-    </section>
   );
 }
 
@@ -171,6 +157,15 @@ export default function App() {
     window.location.assign(redirectTo);
   }
 
+  function publishDashboardAction(action, task = null) {
+    window.dispatchEvent(new window.CustomEvent('task-dashboard-action', {
+      detail: {
+        action,
+        task,
+      },
+    }));
+  }
+
   const isSignedIn = sessionState.status === 'signed-in';
   const displayName = sessionState.data?.display_name ?? 'Signed-in user';
   const incompleteReturn = (
@@ -216,7 +211,15 @@ export default function App() {
         ) : null}
 
         {isSignedIn ? (
-          <Dashboard displayName={displayName} headingRef={primaryHeadingRef} />
+          <Dashboard
+            displayName={displayName}
+            headingRef={primaryHeadingRef}
+            onAddTask={() => publishDashboardAction('add')}
+            onDeleteTask={(task) => publishDashboardAction('delete', task)}
+            onEditTask={(task) => publishDashboardAction('edit', task)}
+            onSelectTask={(task) => publishDashboardAction('select', task)}
+            onToggleTask={(task) => publishDashboardAction('toggle', task)}
+          />
         ) : null}
       </main>
     </div>
