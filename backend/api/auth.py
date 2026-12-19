@@ -43,6 +43,11 @@ def no_store(response: Response) -> Response:
     return response
 
 
+def attach_session_cookie(response: Response, session_id: str) -> None:
+    """Attach the app owner session cookie to an auth response."""
+    _set_session_cookie(response, session_id)
+
+
 def current_session(request: Request) -> SessionRecord | None:
     """Resolve a session without starting provider navigation."""
     return store.get_session(request.cookies.get(SESSION_COOKIE))
@@ -202,6 +207,7 @@ def _is_same_origin(request: Request) -> bool:
 __all__ = [
     "SESSION_COOKIE",
     "MissingSessionError",
+    "attach_session_cookie",
     "current_session",
     "identity_provider",
     "require_session",

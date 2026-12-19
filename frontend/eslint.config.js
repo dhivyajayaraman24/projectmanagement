@@ -15,9 +15,14 @@ export default [
         },
       },
       globals: {
+        afterEach: 'readonly',
+        beforeEach: 'readonly',
         document: 'readonly',
         expect: 'readonly',
+        fetch: 'readonly',
+        jest: 'readonly',
         test: 'readonly',
+        window: 'readonly',
       },
     },
     plugins: {

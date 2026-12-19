@@ -1,1 +1,1 @@
-{"version":1,"processes":[{"type":"fastapi","workdir":"backend","entrypoint":"api.main:app","healthPath":"/api/health"},{"type":"react","workdir":"frontend"}]}
+{"version":1,"seed":{"enabled":true,"command":"python -m api.seed_demo_access","workdir":"backend","showLoginCredentials":true},"processes":[{"type":"fastapi","workdir":"backend","entrypoint":"api.main:app","healthPath":"/api/health"},{"type":"react","workdir":"frontend"}]}
