@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from api.auth import no_store, require_session
+from api.auth import get_session_store, no_store, require_session
 from api.deletion import (
     DeletionNotFoundError,
     DeletionOutcomeUncertainError,
@@ -19,7 +19,7 @@ from api.deletion import (
 )
 from api.deletion_ledger import DeletionLedger
 from api.reconcile_deletions import RestoreReplayError, RestoreReplayGate
-from api.session_store import SessionRecord
+from api.session_store import SessionRecord, SessionStore
 from api.task_models import (
     TaskCreateRequest,
     TaskPatchRequest,
@@ -52,9 +52,15 @@ def get_deletion_ledger() -> DeletionLedger:
     return _deletion_ledger
 
 
-def verified_session(request: Request) -> SessionRecord:
+SessionStoreDependency = Annotated[SessionStore, Depends(get_session_store)]
+
+
+def verified_session(
+    request: Request,
+    session_store: SessionStoreDependency,
+) -> SessionRecord:
     """Require a live server-side session for task access."""
-    return require_session(request)
+    return require_session(request, session_store)
 
 
 SessionDependency = Annotated[SessionRecord, Depends(verified_session)]

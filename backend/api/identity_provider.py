@@ -13,10 +13,25 @@ import jwt
 from api.session_store import AuthAttempt, pkce_challenge
 
 DEFAULT_TIMEOUT_SECONDS = 5.0
+CALLBACK_FAILURE_OUTCOMES = frozenset({"cancelled", "expired", "incomplete"})
 
 
 class IdentityProviderError(Exception):
     """Provider failures that must be shown only as sanitized outcomes."""
+
+
+def callback_failure_outcome(
+    *,
+    has_error: bool,
+    has_attempt: bool,
+    has_code: bool,
+) -> str | None:
+    """Return the app-controlled outcome for invalid callback boundaries."""
+    if has_error:
+        return "cancelled"
+    if not has_attempt or not has_code:
+        return "expired"
+    return None
 
 
 @dataclass(frozen=True)
@@ -378,8 +393,10 @@ class IdentityProvider:
 
 
 __all__ = [
+    "CALLBACK_FAILURE_OUTCOMES",
     "IdentityProvider",
     "IdentityProviderError",
     "IdentityProviderSettings",
     "ProviderIdentity",
+    "callback_failure_outcome",
 ]

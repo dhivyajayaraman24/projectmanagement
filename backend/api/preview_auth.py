@@ -17,8 +17,12 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from api import auth as auth_module
-from api.auth import DASHBOARD_PATH, attach_session_cookie, no_store
+from api.auth import (
+    DASHBOARD_PATH,
+    SessionStoreDependency,
+    attach_session_cookie,
+    no_store,
+)
 from api.passwords import PasswordHashError, verify_password
 
 PREVIEW_ISSUER = "buildiq-local-preview"
@@ -336,6 +340,7 @@ def reset_account_password(
 def preview_login(
     request: Request,
     login_request: PreviewLoginRequest,
+    session_store: SessionStoreDependency,
 ) -> Response:
     """Authenticate a local preview account and create an app session."""
     try:
@@ -358,13 +363,16 @@ def preview_login(
     if not password_valid:
         return _invalid_login()
 
-    session = auth_module.store.create_session(
+    session = session_store.create_session(
         issuer=PREVIEW_ISSUER,
         subject=account.subject,
         display_name=account.email,
         token_material={"preview_role": account.role},
     )
-    response = JSONResponse({"authenticated": True, "redirectTo": DASHBOARD_PATH})
+    response = JSONResponse({
+        "authenticated": True,
+        "redirectTo": DASHBOARD_PATH,
+    })
     attach_session_cookie(response, session.session_id)
     return no_store(response)
 

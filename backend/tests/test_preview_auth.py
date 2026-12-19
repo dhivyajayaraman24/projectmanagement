@@ -154,9 +154,14 @@ async def preview_login(email: str, password: str) -> tuple[int, dict[str, objec
 
 
 @pytest.fixture(autouse=True)
-def reset_session_store(monkeypatch: pytest.MonkeyPatch) -> None:
+def reset_session_store() -> None:
     """Reset preview-created sessions between tests."""
-    monkeypatch.setattr(auth_module, "store", SessionStore())
+    store = SessionStore()
+    app.dependency_overrides[auth_module.get_session_store] = (
+        lambda: store
+    )
+    yield
+    app.dependency_overrides.pop(auth_module.get_session_store, None)
 
 
 # feature_id=REQ-011 run_id=781dcfb139e6420abb9b0587b7b122b0
