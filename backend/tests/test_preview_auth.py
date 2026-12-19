@@ -16,9 +16,9 @@ from api import seed_demo_access
 from api.main import app
 from api.session_store import SessionStore
 
-DEFAULT_LOGIN_VALUE = "-".join(("local", "demo", "value"))
-NEW_LOGIN_VALUE = "-".join(("new", "demo", "value"))
-UPDATED_LOGIN_VALUE = "-".join(("updated", "preview", "value"))
+DEFAULT_LOGIN_VALUE = "local-demo-value"
+NEW_LOGIN_VALUE = "new-demo-value"
+UPDATED_LOGIN_VALUE = "updated-preview-value"
 
 
 class FakePostgresCursor:

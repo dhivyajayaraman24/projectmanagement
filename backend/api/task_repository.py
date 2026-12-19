@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -171,7 +173,7 @@ class TaskRepository:
         if self._driver != "sqlite":
             return
         try:
-            with self._sqlite_connection() as connection:
+            with self._managed_connection() as connection:
                 connection.executescript(SQLITE_SCHEMA)
         except sqlite3.Error as exc:
             raise TaskRepositoryError("database initialization failed") from exc
@@ -182,7 +184,7 @@ class TaskRepository:
         values: list[Any],
     ) -> list[sqlite3.Row | dict[str, Any]]:
         try:
-            with self._connection() as connection:
+            with self._managed_connection() as connection:
                 cursor = connection.execute(self._format_query(query), values)
                 return list(cursor.fetchall())
         except (PostgresError, sqlite3.Error) as exc:
@@ -196,7 +198,7 @@ class TaskRepository:
         commit: bool,
     ) -> sqlite3.Row | dict[str, Any] | None:
         try:
-            with self._connection() as connection:
+            with self._managed_connection() as connection:
                 cursor = connection.execute(self._format_query(query), values)
                 row = cursor.fetchone()
                 if commit:
@@ -207,7 +209,7 @@ class TaskRepository:
 
     def _execute_insert(self, query: str, values: list[Any]) -> int:
         try:
-            with self._connection() as connection:
+            with self._managed_connection() as connection:
                 cursor = connection.execute(self._format_query(query), values)
                 connection.commit()
                 return int(cursor.lastrowid)
@@ -216,7 +218,7 @@ class TaskRepository:
 
     def _execute_update(self, query: str, values: list[Any]) -> int:
         try:
-            with self._connection() as connection:
+            with self._managed_connection() as connection:
                 cursor = connection.execute(self._format_query(query), values)
                 connection.commit()
                 return int(cursor.rowcount)
@@ -231,7 +233,7 @@ class TaskRepository:
         changes: dict[str, Any],
     ) -> int:
         try:
-            with self._connection() as connection:
+            with self._managed_connection() as connection:
                 updated = 0
                 for field_name, value in changes.items():
                     row_count = self._execute_static_field_update(
@@ -310,6 +312,14 @@ class TaskRepository:
         if self._driver == "postgres":
             return self._postgres_connection()
         return self._sqlite_connection()
+
+    @contextmanager
+    def _managed_connection(self) -> Iterator[Any]:
+        connection = self._connection()
+        try:
+            yield connection
+        finally:
+            connection.close()
 
     def _sqlite_connection(self) -> sqlite3.Connection:
         parsed = urlparse(self.database_url)
