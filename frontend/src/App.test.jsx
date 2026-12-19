@@ -114,11 +114,15 @@ test('renders signed-in shell actions and clears owner state on sign out', async
     display_name: 'Task Owner',
     csrf_proof: 'csrf-proof',
   });
+  window.fetch.mockResolvedValueOnce({
+    ok: true,
+    json: async () => [],
+  });
 
   render(<App />);
 
   expect(
-    await screen.findByRole('heading', { name: "Today's list" }),
+    await screen.findByRole('heading', { name: 'Task dashboard' }),
   ).toBeInTheDocument();
   expect(screen.getByText('Task Owner')).toBeInTheDocument();
 
