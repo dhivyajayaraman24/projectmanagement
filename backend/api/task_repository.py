@@ -108,6 +108,20 @@ class TaskRepository:
             raise TaskRepositoryError("task create was not committed")
         return task
 
+    def delete_task(self, owner: OwnerKey, task_id: str) -> bool:
+        """Hard-delete one owned task and return after the commit."""
+        if not self._is_valid_id(task_id):
+            return False
+        query = (
+            "DELETE FROM task "
+            "WHERE owner_issuer = ? AND owner_subject = ? AND id = ?"
+        )
+        count = self._execute_delete(
+            query,
+            [owner.issuer, owner.subject, int(task_id)],
+        )
+        return count == 1
+
     def update_task(
         self,
         *,
@@ -222,6 +236,15 @@ class TaskRepository:
                 return int(cursor.rowcount)
         except (PostgresError, sqlite3.Error) as exc:
             raise TaskRepositoryError("database update failed") from exc
+
+    def _execute_delete(self, query: str, values: list[Any]) -> int:
+        try:
+            with self._connection() as connection:
+                cursor = connection.execute(self._format_query(query), values)
+                connection.commit()
+                return int(cursor.rowcount)
+        except (PostgresError, sqlite3.Error) as exc:
+            raise TaskRepositoryError("database delete failed") from exc
 
     def _execute_field_updates(
         self,

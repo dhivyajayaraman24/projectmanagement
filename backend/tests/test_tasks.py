@@ -9,7 +9,10 @@ from httpx import ASGITransport, AsyncClient
 from api import auth as auth_module
 from api import tasks as tasks_module
 from api.auth import SESSION_COOKIE
+from api.deletion import TaskDeletionService
+from api.deletion_ledger import DeletionLedger
 from api.main import app
+from api.reconcile_deletions import RestoreReplayGate
 from api.session_store import SessionRecord, SessionStore
 from api.task_repository import OwnerKey, TaskRepository, TaskRepositoryError
 
@@ -19,6 +22,13 @@ def task_repository_fixture(tmp_path: Path) -> TaskRepository:
     """Provide isolated SQLite persistence for task route tests."""
     database_url = f"sqlite:///{tmp_path / 'tasks.sqlite3'}"
     return TaskRepository(database_url=database_url)
+
+
+@pytest.fixture(name="deletion_ledger")
+def deletion_ledger_fixture(tmp_path: Path) -> DeletionLedger:
+    """Provide isolated durable deletion state for task route tests."""
+    ledger_url = f"sqlite:///{tmp_path / 'deletion_ledger.sqlite3'}"
+    return DeletionLedger(ledger_url=ledger_url)
 
 
 @pytest.fixture(name="session")
@@ -35,10 +45,16 @@ def session_fixture(monkeypatch: pytest.MonkeyPatch) -> SessionRecord:
 
 
 @pytest.fixture(autouse=True)
-def override_repository(task_repository: TaskRepository) -> None:
+def override_repository(
+    task_repository: TaskRepository,
+    deletion_ledger: DeletionLedger,
+) -> None:
     """Route task requests to the isolated repository."""
     app.dependency_overrides[tasks_module.get_task_repository] = (
         lambda: task_repository
+    )
+    app.dependency_overrides[tasks_module.get_deletion_ledger] = (
+        lambda: deletion_ledger
     )
     yield
     app.dependency_overrides.clear()
@@ -194,6 +210,201 @@ async def test_patch_clears_fields_sets_status_and_rejects_blank_title(
     checks.assertEqual(pending["status"], "Pending")
     checks.assertEqual(blank_response.status_code, 422)
     checks.assertEqual(saved_response.json(), [pending])
+
+
+# feature_id=REQ-004 run_id=781dcfb139e6420abb9b0587b7b122b0
+# task_id=TASK-004 ac_id=AC-009 verifies 204 follows committed deletion
+# and deleted tasks stay absent from fresh repository reads.
+@pytest.mark.asyncio
+async def test_confirmed_delete_returns_204_after_commit_and_stays_absent(
+    session: SessionRecord,
+    task_repository: TaskRepository,
+    deletion_ledger: DeletionLedger,
+) -> None:
+    """Confirmed delete removes the task from list and reload views."""
+    checks = TestCase()
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="https://testserver",
+    ) as client:
+        client.cookies.set(SESSION_COOKIE, session.session_id)
+        first_response = await client.post(
+            "/api/v1/tasks",
+            json={"title": "Remove old task"},
+            headers=_write_headers(session),
+        )
+        second_response = await client.post(
+            "/api/v1/tasks",
+            json={"title": "Keep current task"},
+            headers=_write_headers(session),
+        )
+        deleted_id = first_response.json()["id"]
+
+        delete_response = await client.delete(
+            f"/api/v1/tasks/{deleted_id}",
+            headers=_write_headers(session),
+        )
+        list_response = await client.get("/api/v1/tasks")
+
+    reloaded_repository = TaskRepository(
+        database_url=task_repository.database_url,
+    )
+    owner = OwnerKey(
+        issuer=session.issuer,
+        subject=session.subject,
+    )
+
+    checks.assertEqual(delete_response.status_code, 204)
+    checks.assertEqual(delete_response.content, b"")
+    checks.assertEqual(list_response.status_code, 200)
+    checks.assertEqual(list_response.json(), [second_response.json()])
+    checks.assertIsNone(reloaded_repository.get_task(owner, deleted_id))
+    checks.assertTrue(deletion_ledger.has_marker(owner, deleted_id))
+
+
+# feature_id=REQ-010 run_id=781dcfb139e6420abb9b0587b7b122b0
+# task_id=TASK-004 ac_id=AC-010 verifies uncertain delete outcomes return
+# sanitized reconciliation failure instead of success.
+@pytest.mark.asyncio
+async def test_uncertain_delete_returns_sanitized_reconciliation_failure(
+    session: SessionRecord,
+    task_repository: TaskRepository,
+) -> None:
+    """Uncertain delete does not report 204 or disclose task content."""
+    checks = TestCase()
+    transport = ASGITransport(app=app)
+
+    def fail_delete(_owner: OwnerKey, _task_id: str) -> bool:
+        raise TaskRepositoryError("simulated delete uncertainty")
+
+    task_repository.delete_task = fail_delete
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="https://testserver",
+    ) as client:
+        client.cookies.set(SESSION_COOKIE, session.session_id)
+        create_response = await client.post(
+            "/api/v1/tasks",
+            json={"title": "Sensitive task title"},
+            headers=_write_headers(session),
+        )
+        task_id = create_response.json()["id"]
+
+        delete_response = await client.delete(
+            f"/api/v1/tasks/{task_id}",
+            headers=_write_headers(session),
+        )
+
+    checks.assertEqual(delete_response.status_code, 503)
+    checks.assertEqual(delete_response.json()["detail"], (
+        "Deletion outcome uncertain"
+    ))
+    checks.assertEqual(delete_response.json()["action"], "refresh_tasks")
+    checks.assertNotIn("Sensitive task title", delete_response.text)
+
+
+# feature_id=REQ-004 run_id=781dcfb139e6420abb9b0587b7b122b0
+# task_id=TASK-004 ac_id=AC-010 verifies retry completes marked absent rows.
+def test_delete_retry_completes_interrupted_absent_marked_task(
+    session: SessionRecord,
+    task_repository: TaskRepository,
+    deletion_ledger: DeletionLedger,
+) -> None:
+    """A retry reconciles a durable intent when the row is already absent."""
+    checks = TestCase()
+    owner = OwnerKey(
+        issuer=session.issuer,
+        subject=session.subject,
+    )
+    task = task_repository.create_task(
+        owner=owner,
+        title="Interrupted delete",
+        description=None,
+        due_date=None,
+        priority="Medium",
+    )
+    deletion_ledger.record_intent(owner, task.id)
+    checks.assertTrue(task_repository.delete_task(owner, task.id))
+
+    service = TaskDeletionService(
+        repository=task_repository,
+        ledger=deletion_ledger,
+    )
+    service.delete_confirmed(owner, task.id)
+
+    markers = deletion_ledger.list_markers()
+    checks.assertEqual(len(markers), 1)
+    checks.assertEqual(markers[0].task_id, task.id)
+    checks.assertEqual(markers[0].state, "completed")
+    checks.assertIsNone(task_repository.get_task(owner, task.id))
+
+
+# feature_id=REQ-010 run_id=781dcfb139e6420abb9b0587b7b122b0
+# task_id=TASK-004 ac_id=AC-010 verifies task traffic fails closed during restore.
+@pytest.mark.asyncio
+async def test_task_routes_fail_closed_until_restore_replay_verified(
+    session: SessionRecord,
+    task_repository: TaskRepository,
+    deletion_ledger: DeletionLedger,
+) -> None:
+    """Task routes reject traffic while restore replay is unverified."""
+    checks = TestCase()
+    transport = ASGITransport(app=app)
+    gate = RestoreReplayGate(
+        repository=task_repository,
+        ledger=deletion_ledger,
+        restore_in_progress=True,
+        verified=False,
+    )
+    app.dependency_overrides[tasks_module.get_restore_replay_gate] = (
+        lambda: gate
+    )
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="https://testserver",
+    ) as client:
+        client.cookies.set(SESSION_COOKIE, session.session_id)
+        response = await client.get("/api/v1/tasks")
+
+    checks.assertEqual(response.status_code, 503)
+    checks.assertEqual(response.json(), {
+        "detail": "Restore replay is not verified",
+    })
+
+
+def test_restore_replay_removes_marked_rows_before_reopening_traffic(
+    task_repository: TaskRepository,
+    deletion_ledger: DeletionLedger,
+) -> None:
+    """Restore replay deletes marked rows and then reopens the gate."""
+    checks = TestCase()
+    owner = OwnerKey(
+        issuer="https://provider.example",
+        subject="owner-subject",
+    )
+    task = task_repository.create_task(
+        owner=owner,
+        title="Restored deleted task",
+        description=None,
+        due_date=None,
+        priority="High",
+    )
+    deletion_ledger.record_intent(owner, task.id)
+    gate = RestoreReplayGate(
+        repository=task_repository,
+        ledger=deletion_ledger,
+    )
+
+    gate.begin_restore()
+    gate.replay_and_verify()
+
+    checks.assertIsNone(task_repository.get_task(owner, task.id))
+    checks.assertFalse(gate.restore_in_progress)
+    checks.assertTrue(gate.verified)
 
 
 def test_repository_hides_foreign_missing_and_invalid_task_ids(

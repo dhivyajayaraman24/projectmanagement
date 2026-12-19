@@ -7,10 +7,18 @@ from http import HTTPStatus
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from api.auth import no_store, require_session
+from api.deletion import (
+    DeletionNotFoundError,
+    DeletionOutcomeUncertainError,
+    DeletionStateUnavailableError,
+    TaskDeletionService,
+)
+from api.deletion_ledger import DeletionLedger
+from api.reconcile_deletions import RestoreReplayError, RestoreReplayGate
 from api.session_store import SessionRecord
 from api.task_models import (
     TaskCreateRequest,
@@ -23,8 +31,9 @@ from api.task_repository import (
     TaskRepositoryError,
 )
 
-router = APIRouter(prefix="/api/v1/tasks", tags=["tasks"])
 _repository: TaskRepository | None = None
+_deletion_ledger: DeletionLedger | None = None
+_restore_replay_gate: RestoreReplayGate | None = None
 
 
 def get_task_repository() -> TaskRepository:
@@ -35,6 +44,14 @@ def get_task_repository() -> TaskRepository:
     return _repository
 
 
+def get_deletion_ledger() -> DeletionLedger:
+    """Return the configured durable deletion ledger."""
+    global _deletion_ledger
+    if _deletion_ledger is None:
+        _deletion_ledger = DeletionLedger()
+    return _deletion_ledger
+
+
 def verified_session(request: Request) -> SessionRecord:
     """Require a live server-side session for task access."""
     return require_session(request)
@@ -42,6 +59,49 @@ def verified_session(request: Request) -> SessionRecord:
 
 SessionDependency = Annotated[SessionRecord, Depends(verified_session)]
 RepositoryDependency = Annotated[TaskRepository, Depends(get_task_repository)]
+LedgerDependency = Annotated[DeletionLedger, Depends(get_deletion_ledger)]
+
+
+def get_restore_replay_gate(
+    repository: RepositoryDependency,
+    ledger: LedgerDependency,
+) -> RestoreReplayGate:
+    """Return the restore replay gate for task traffic."""
+    global _restore_replay_gate
+    if (
+        _restore_replay_gate is None
+        or _restore_replay_gate.repository is not repository
+        or _restore_replay_gate.ledger is not ledger
+    ):
+        _restore_replay_gate = RestoreReplayGate(
+            repository=repository,
+            ledger=ledger,
+        )
+    return _restore_replay_gate
+
+
+RestoreGateDependency = Annotated[
+    RestoreReplayGate,
+    Depends(get_restore_replay_gate),
+]
+
+
+def require_restore_replay_verified(gate: RestoreGateDependency) -> None:
+    """Block task routes until restore replay verification has passed."""
+    try:
+        gate.require_verified()
+    except RestoreReplayError:
+        raise HTTPException(
+            status_code=HTTPStatus.SERVICE_UNAVAILABLE,
+            detail="Restore replay is not verified",
+        ) from None
+
+
+router = APIRouter(
+    prefix="/api/v1/tasks",
+    tags=["tasks"],
+    dependencies=[Depends(require_restore_replay_verified)],
+)
 
 
 @router.get("", response_model=list[TaskResponse])
@@ -123,6 +183,58 @@ async def update_task(
     return no_store(JSONResponse(task.model_dump(mode="json")))
 
 
+@router.delete(
+    "/{task_id}",
+    status_code=HTTPStatus.NO_CONTENT,
+    response_class=Response,
+)
+async def delete_task(
+    task_id: str,
+    request: Request,
+    session: SessionDependency,
+    repository: RepositoryDependency,
+    ledger: LedgerDependency,
+) -> Response:
+    """Delete an owned task after confirmation and durable intent."""
+    _require_valid_write(request, session)
+    service = TaskDeletionService(repository=repository, ledger=ledger)
+    try:
+        await run_in_threadpool(
+            service.delete_confirmed,
+            _owner_from_session(session),
+            task_id,
+        )
+    except DeletionNotFoundError:
+        return no_store(
+            JSONResponse(
+                {
+                    "detail": "Not Found",
+                    "action": "refresh_tasks",
+                },
+                status_code=HTTPStatus.NOT_FOUND,
+            ),
+        )
+    except DeletionStateUnavailableError:
+        raise HTTPException(
+            status_code=HTTPStatus.INTERNAL_SERVER_ERROR,
+            detail="Deletion state unavailable",
+        ) from None
+    except DeletionOutcomeUncertainError:
+        return no_store(
+            JSONResponse(
+                {
+                    "detail": "Deletion outcome uncertain",
+                    "action": "refresh_tasks",
+                },
+                status_code=HTTPStatus.SERVICE_UNAVAILABLE,
+            ),
+        )
+    except TaskRepositoryError:
+        raise _service_unavailable() from None
+
+    return no_store(Response(status_code=HTTPStatus.NO_CONTENT))
+
+
 def _owner_from_session(session: SessionRecord) -> OwnerKey:
     return OwnerKey(issuer=session.issuer, subject=session.subject)
 
@@ -157,7 +269,10 @@ def _service_unavailable() -> HTTPException:
 
 
 __all__ = [
+    "get_deletion_ledger",
+    "get_restore_replay_gate",
     "get_task_repository",
+    "require_restore_replay_verified",
     "router",
     "verified_session",
 ]
