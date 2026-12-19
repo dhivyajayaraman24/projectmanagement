@@ -7,6 +7,9 @@ from dataclasses import dataclass
 from api.deletion_ledger import DeletionLedger, DeletionLedgerError
 from api.task_repository import OwnerKey, TaskRepository, TaskRepositoryError
 
+BACKUP_RETENTION_LIMIT_DAYS = 7
+RECOVERY_DECLARATION_LIMIT_HOURS = 24
+
 
 class DeletionNotFoundError(Exception):
     """Raised for missing, invalid or foreign task IDs."""
@@ -18,6 +21,17 @@ class DeletionOutcomeUncertainError(Exception):
 
 class DeletionStateUnavailableError(Exception):
     """Raised when durable intent cannot be recorded before deletion."""
+
+
+def deletion_failure_category(error: Exception) -> str:
+    """Classify deletion failures for operational routing only."""
+    if isinstance(error, DeletionStateUnavailableError):
+        return "ledger_failure"
+    if isinstance(error, DeletionOutcomeUncertainError):
+        return "reconciliation_failure"
+    if isinstance(error, DeletionNotFoundError):
+        return "not_found"
+    return "api_error"
 
 
 @dataclass(frozen=True)
@@ -86,8 +100,11 @@ class TaskDeletionService:
 
 
 __all__ = [
+    "BACKUP_RETENTION_LIMIT_DAYS",
+    "RECOVERY_DECLARATION_LIMIT_HOURS",
     "DeletionNotFoundError",
     "DeletionOutcomeUncertainError",
     "DeletionStateUnavailableError",
     "TaskDeletionService",
+    "deletion_failure_category",
 ]

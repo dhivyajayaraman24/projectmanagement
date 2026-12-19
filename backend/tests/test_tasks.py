@@ -31,12 +31,18 @@ def deletion_ledger_fixture(tmp_path: Path) -> DeletionLedger:
     return DeletionLedger(ledger_url=ledger_url)
 
 
-@pytest.fixture(name="session")
-def session_fixture(monkeypatch: pytest.MonkeyPatch) -> SessionRecord:
-    """Create a verified owner session for protected route tests."""
+@pytest.fixture(name="session_store")
+def session_store_fixture() -> SessionStore:
+    """Provide an overrideable session store for route tests."""
     store = SessionStore()
-    monkeypatch.setattr(auth_module, "store", store)
-    return store.create_session(
+    app.dependency_overrides[auth_module.get_session_store] = lambda: store
+    return store
+
+
+@pytest.fixture(name="session")
+def session_fixture(session_store: SessionStore) -> SessionRecord:
+    """Create a verified owner session for protected route tests."""
+    return session_store.create_session(
         issuer="https://provider.example",
         subject="owner-subject",
         display_name="Task Owner",
@@ -112,6 +118,71 @@ async def test_task_writes_require_same_origin_and_csrf(
 
     checks.assertEqual(cross_site_response.status_code, 403)
     checks.assertEqual(missing_csrf_response.status_code, 403)
+
+
+# feature_id=REQ-002 run_id=781dcfb139e6420abb9b0587b7b122b0
+# task_id=TASK-008 ac_id=AC-019 verifies account isolation for list and writes.
+@pytest.mark.asyncio
+async def test_two_accounts_are_isolated_for_lists_mutations_and_ids(
+    session: SessionRecord,
+    session_store: SessionStore,
+    task_repository: TaskRepository,
+) -> None:
+    """Two owners cannot see, mutate or infer each other's task IDs."""
+    checks = TestCase()
+    other_session = session_store.create_session(
+        issuer=session.issuer,
+        subject="other-owner",
+        display_name="Other Owner",
+        token_material={},
+    )
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="https://testserver",
+    ) as client:
+        client.cookies.set(SESSION_COOKIE, session.session_id)
+        owner_create = await client.post(
+            "/api/v1/tasks",
+            json={"title": "Owner private task"},
+            headers=_write_headers(session),
+        )
+        owner_id = owner_create.json()["id"]
+
+        client.cookies.set(SESSION_COOKIE, other_session.session_id)
+        other_create = await client.post(
+            "/api/v1/tasks",
+            json={"title": "Other private task"},
+            headers=_write_headers(other_session),
+        )
+        foreign_patch = await client.patch(
+            f"/api/v1/tasks/{owner_id}",
+            json={"status": "Completed"},
+            headers=_write_headers(other_session),
+        )
+        foreign_delete = await client.delete(
+            f"/api/v1/tasks/{owner_id}",
+            headers=_write_headers(other_session),
+        )
+        other_list = await client.get("/api/v1/tasks")
+
+        client.cookies.set(SESSION_COOKIE, session.session_id)
+        owner_list = await client.get("/api/v1/tasks")
+
+    owner = OwnerKey(issuer=session.issuer, subject=session.subject)
+    checks.assertEqual(foreign_patch.status_code, 404)
+    checks.assertEqual(foreign_delete.status_code, 404)
+    checks.assertEqual(foreign_delete.json(), {
+        "detail": "Not Found",
+        "action": "refresh_tasks",
+    })
+    checks.assertEqual(other_list.json(), [other_create.json()])
+    checks.assertEqual(owner_list.json(), [owner_create.json()])
+    checks.assertEqual(
+        task_repository.get_task(owner, owner_id).status,
+        "Pending",
+    )
 
 
 # feature_id=REQ-002 run_id=781dcfb139e6420abb9b0587b7b122b0
@@ -446,6 +517,47 @@ def test_repository_hides_foreign_missing_and_invalid_task_ids(
         task_id=task.id,
         changes={},
     ), task)
+
+
+# feature_id=REQ-003 run_id=781dcfb139e6420abb9b0587b7b122b0
+# task_id=TASK-008 ac_id=AC-019 verifies title/date/status API contracts.
+@pytest.mark.asyncio
+async def test_task_contract_rejects_invalid_dates_and_extra_fields(
+    session: SessionRecord,
+) -> None:
+    """Task API rejects invalid date, status and extra-field shapes."""
+    checks = TestCase()
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="https://testserver",
+    ) as client:
+        client.cookies.set(SESSION_COOKIE, session.session_id)
+        invalid_date = await client.post(
+            "/api/v1/tasks",
+            json={"title": "Bad date", "due_date": "2027-13-40"},
+            headers=_write_headers(session),
+        )
+        extra_field = await client.post(
+            "/api/v1/tasks",
+            json={"title": "Extra", "owner_subject": "leak"},
+            headers=_write_headers(session),
+        )
+        created = await client.post(
+            "/api/v1/tasks",
+            json={"title": "Valid"},
+            headers=_write_headers(session),
+        )
+        invalid_status = await client.patch(
+            f"/api/v1/tasks/{created.json()['id']}",
+            json={"status": "Archived"},
+            headers=_write_headers(session),
+        )
+
+    checks.assertEqual(invalid_date.status_code, 422)
+    checks.assertEqual(extra_field.status_code, 422)
+    checks.assertEqual(invalid_status.status_code, 422)
 
 
 def test_repository_requires_database_url_for_staging_or_production(
