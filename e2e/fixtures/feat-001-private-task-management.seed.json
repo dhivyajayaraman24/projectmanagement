@@ -1,0 +1,219 @@
+{
+  "feature_id": "FEAT-001",
+  "run_id": "781dcfb139e6420abb9b0587b7b122b0",
+  "metadata": {
+    "local_dates": {
+      "overdue_boundary_initial": "2026-03-10",
+      "overdue_boundary_revisit": "2026-03-11"
+    },
+    "logical_owners": {
+      "invited_staff_primary": {
+        "display_name": "Invited Staff Primary",
+        "provider_setup": "invited test identity enrolled through managed provider"
+      },
+      "invited_staff_secondary": {
+        "display_name": "Invited Staff Secondary",
+        "provider_setup": "invited test identity enrolled through managed provider"
+      },
+      "new_empty_staff": {
+        "display_name": "New Empty Staff",
+        "provider_setup": "invited test identity with no saved tasks"
+      },
+      "preview_seeded_staff": {
+        "display_name": "Preview Seeded Staff",
+        "provider_setup": "local preview seeded account without literal credentials"
+      }
+    },
+    "record_owners": {
+      "task-primary-prepare-opening-checklist": "invited_staff_primary",
+      "task-primary-restock-supplies": "invited_staff_primary",
+      "task-primary-close-register": "invited_staff_primary",
+      "task-primary-audit-pantry-labels": "invited_staff_primary",
+      "task-primary-call-supplier": "invited_staff_primary",
+      "task-primary-complete-order-form": "invited_staff_primary",
+      "task-primary-repair-counter-display": "invited_staff_primary",
+      "task-primary-editable-window-signage": "invited_staff_primary",
+      "task-primary-delete-seasonal-display": "invited_staff_primary",
+      "task-primary-complete-inventory-count": "invited_staff_primary",
+      "task-overdue-pending-yesterday": "invited_staff_primary",
+      "task-overdue-pending-today": "invited_staff_primary",
+      "task-overdue-pending-undated": "invited_staff_primary",
+      "task-overdue-completed-yesterday": "invited_staff_primary",
+      "task-secondary-private-note": "invited_staff_secondary",
+      "task-preview-seeded-welcome": "preview_seeded_staff"
+    }
+  },
+  "records": [
+    {
+      "id": "task-primary-prepare-opening-checklist",
+      "title": "Prepare opening checklist",
+      "description": "Confirm doors, lights, and register float before opening.",
+      "due_date": "2026-03-12",
+      "priority": "High",
+      "status": "Pending"
+    },
+    {
+      "id": "task-primary-restock-supplies",
+      "title": "Restock supplies",
+      "description": "Refill front counter bags and receipt rolls.",
+      "due_date": "2026-03-10",
+      "priority": "High",
+      "status": "Pending"
+    },
+    {
+      "id": "task-primary-close-register",
+      "title": "Close register",
+      "description": "Run end-of-day report and place cash drawer in safe.",
+      "due_date": "2026-03-10",
+      "priority": "Medium",
+      "status": "Completed"
+    },
+    {
+      "id": "task-primary-audit-pantry-labels",
+      "title": "Audit pantry labels",
+      "description": "Check stock labels for the break room shelf.",
+      "due_date": null,
+      "priority": "Low",
+      "status": "Pending"
+    },
+    {
+      "id": "task-primary-call-supplier",
+      "title": "Call supplier",
+      "description": null,
+      "due_date": null,
+      "priority": "Medium",
+      "status": "Pending"
+    },
+    {
+      "id": "task-primary-complete-order-form",
+      "title": "Complete order form",
+      "description": "Include the weekly seasonal item quantities.",
+      "due_date": "2026-03-14",
+      "priority": "High",
+      "status": "Pending"
+    },
+    {
+      "id": "task-primary-repair-counter-display",
+      "title": "Repair counter display",
+      "description": "Replace the cracked sign holder before the weekend.",
+      "due_date": "2026-03-13",
+      "priority": "Medium",
+      "status": "Pending"
+    },
+    {
+      "id": "task-primary-editable-window-signage",
+      "title": "Update window signage",
+      "description": "Swap the old spring hours card for the new one.",
+      "due_date": "2026-03-15",
+      "priority": "Low",
+      "status": "Pending"
+    },
+    {
+      "id": "task-primary-delete-seasonal-display",
+      "title": "Remove seasonal display",
+      "description": "Clear the entry table after the promotion ends.",
+      "due_date": "2026-03-16",
+      "priority": "Medium",
+      "status": "Pending"
+    },
+    {
+      "id": "task-primary-complete-inventory-count",
+      "title": "Complete inventory count",
+      "description": "Count shelf items before ordering replacements.",
+      "due_date": "2026-03-11",
+      "priority": "High",
+      "status": "Pending"
+    },
+    {
+      "id": "task-overdue-pending-yesterday",
+      "title": "Submit Monday deposit",
+      "description": "Pending task due before the controlled local date.",
+      "due_date": "2026-03-09",
+      "priority": "High",
+      "status": "Pending"
+    },
+    {
+      "id": "task-overdue-pending-today",
+      "title": "Review Tuesday schedule",
+      "description": "Pending task due on the controlled local date.",
+      "due_date": "2026-03-10",
+      "priority": "Medium",
+      "status": "Pending"
+    },
+    {
+      "id": "task-overdue-pending-undated",
+      "title": "Organize supply shelf",
+      "description": "Pending task without a due date.",
+      "due_date": null,
+      "priority": "Low",
+      "status": "Pending"
+    },
+    {
+      "id": "task-overdue-completed-yesterday",
+      "title": "Send Monday recap",
+      "description": "Completed task due before the controlled local date.",
+      "due_date": "2026-03-09",
+      "priority": "Medium",
+      "status": "Completed"
+    },
+    {
+      "id": "task-secondary-private-note",
+      "title": "Secondary private note",
+      "description": "Task owned by a different invited staff member.",
+      "due_date": "2026-03-12",
+      "priority": "Medium",
+      "status": "Pending"
+    },
+    {
+      "id": "task-preview-seeded-welcome",
+      "title": "Preview welcome task",
+      "description": "Seeded preview data for the local account journey.",
+      "due_date": null,
+      "priority": "Medium",
+      "status": "Pending"
+    }
+  ],
+  "scenarios": {
+    "FAC-001": [],
+    "FAC-002": [],
+    "FAC-003": [],
+    "FAC-004": [
+      "task-primary-prepare-opening-checklist"
+    ],
+    "FAC-005": [
+      "task-primary-restock-supplies",
+      "task-primary-close-register"
+    ],
+    "FAC-006": [
+      "task-primary-call-supplier",
+      "task-primary-complete-order-form"
+    ],
+    "FAC-007": [
+      "task-primary-repair-counter-display",
+      "task-primary-editable-window-signage"
+    ],
+    "FAC-008": [
+      "task-primary-editable-window-signage"
+    ],
+    "FAC-009": [
+      "task-primary-delete-seasonal-display"
+    ],
+    "FAC-010": [
+      "task-primary-complete-inventory-count"
+    ],
+    "FAC-011": [
+      "task-primary-restock-supplies",
+      "task-primary-close-register",
+      "task-primary-audit-pantry-labels"
+    ],
+    "FAC-012": [
+      "task-overdue-pending-yesterday",
+      "task-overdue-pending-today",
+      "task-overdue-pending-undated",
+      "task-overdue-completed-yesterday"
+    ],
+    "FAC-013": [
+      "task-preview-seeded-welcome"
+    ]
+  }
+}
