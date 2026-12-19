@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from api.auth import MissingSessionError, no_store
 from api.auth import router as auth_router
+from api.tasks import router as task_router
 
 
 class HealthResponse(BaseModel):
@@ -32,6 +33,7 @@ app = FastAPI(
     openapi_url="/openapi.json" if DOCS_ENABLED else None,
 )
 app.include_router(auth_router)
+app.include_router(task_router)
 
 DIST_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 ASSETS_DIR = DIST_DIR / "assets"
